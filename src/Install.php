@@ -195,7 +195,7 @@ final class Install
     /**
      * Upgrade from an installed older version.
      *
-     * @param string $from Previously installed version
+     * @param string $from Version stored for the plugin; GLPI has usually already replaced it with the new one
      */
     public static function upgrade(Migration $migration, string $from): void
     {
@@ -215,19 +215,45 @@ final class Install
             $migration->renameItemtype($old, $new, false);
         }
 
-        // 2. Same for the helpdesk item types of the profiles (JSON column)
-        foreach ($DB->request(['FROM' => \Profile::getTable()]) as $row) {
-            $types = json_decode((string) ($row['helpdesk_item_type'] ?? ''), true);
-            if (!is_array($types) || !in_array('PluginSimcardSimcard', $types, true)) {
-                continue;
+        // 2. Same for the helpdesk item types of the profiles (JSON column).
+        // Coming from 1.x, also align them with the "associable to a ticket" right: 1.x only kept
+        // the profile of the current session in sync. Not repeated on later upgrades, where the
+        // profile right hook maintains it and an administrator may have changed the list on purpose.
+        // $from cannot tell: GLPI stores the new version before the install hook runs. The marker
+        // set by step 5 is absent exactly as long as the data is still in its 1.x state.
+        $from_1x = !self::areSecretsEncrypted();
+        $ticket_profiles = [];
+        if ($from_1x) {
+            $rights = $DB->request([
+                'FROM'  => \ProfileRight::getTable(),
+                'WHERE' => ['name' => Profile::RIGHT_SIMCARD_SIMCARD],
+            ]);
+            foreach ($rights as $right) {
+                if ((int) $right['rights'] & Profile::SIMCARD_ASSOCIATE_TICKET) {
+                    $ticket_profiles[(int) $right['profiles_id']] = true;
+                }
             }
+        }
+        foreach ($DB->request(['FROM' => \Profile::getTable()]) as $row) {
+            $stored = json_decode((string) ($row['helpdesk_item_type'] ?? ''), true);
+            $stored = is_array($stored) ? array_values($stored) : [];
             $types = array_map(
                 static fn($type) => $type === 'PluginSimcardSimcard' ? Simcard::class : $type,
-                $types
+                $stored
             );
+            if ($from_1x) {
+                $types = array_diff($types, [Simcard::class]);
+                if (isset($ticket_profiles[(int) $row['id']])) {
+                    $types[] = Simcard::class;
+                }
+            }
+            $types = array_values(array_unique($types));
+            if ($types === $stored) {
+                continue;
+            }
             $DB->update(
                 \Profile::getTable(),
-                ['helpdesk_item_type' => json_encode(array_values(array_unique($types)))],
+                ['helpdesk_item_type' => json_encode($types)],
                 ['id' => $row['id']]
             );
         }

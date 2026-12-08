@@ -14,7 +14,8 @@
 - The SIM card form and the links tab are rendered with Twig.
 - Install, upgrade and uninstall are handled by the `Install` class. The upgrade steps are not versioned: they run
   on every update and are idempotent. The one-time PIN/PUK encryption is guarded by the config marker
-  `plugin:simcard/secrets_encrypted`.
+  `plugin:simcard/secrets_encrypted`; the alignment of the profile helpdesk item types (P10) is tied to the same
+  marker and only runs when coming from 1.x.
 - PIN 1/2 and PUK 1/2 are encrypted with the GLPI key (`GLPIKey`) and existing values are encrypted during the upgrade.
   They are no longer searchable, are no longer available in Data Injection mappings, and their values are no
   longer written to the item history. An empty field on the form keeps the stored code, the "Clear" checkbox empties it.
@@ -35,6 +36,9 @@
 - P7: every upgrade ran `ALTER TABLE ... ENGINE=InnoDB` on all tables.
 - P8: signature incompatibilities with GLPI 12 (native types of `CommonGLPI`/`CommonDBTM` methods, changed DB helper signatures).
 - P9: dead or broken hooks (`headings*`, `migratetypes` with a wrong class name, `csrf_compliant`).
+- P10: the "Associable to a ticket" right and the helpdesk item types of a profile could disagree, because 1.x only
+  synchronised the profile of the current session. The upgrade from 1.x aligns the helpdesk item types of all
+  profiles with the right (SIM cards are listed exactly for the profiles that have it).
 
 ### Removed
 
