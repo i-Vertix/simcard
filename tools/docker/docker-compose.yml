@@ -1,6 +1,8 @@
 # Dev/test environment for the simcard plugin.
 # Usage (from repo root): docker compose -f tools/docker/docker-compose.yml ...
 # glpi12 and glpi11 share DB and GLPI data volumes: run only one at a time.
+name: glpi-simcard
+
 services:
   db:
     image: mariadb:11.4
